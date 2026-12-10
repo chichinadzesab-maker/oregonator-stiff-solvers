@@ -1,0 +1,59 @@
+Oregonator parameters: {'eps': 0.04, 'delta': 0.0004, 'q': 0.0008, 'f': 1.0} u0: [0.1 0.1 0.1]
+
+=== E0 manufactured-solution verification (checks the code only) ===
+RK4 errors [6.08704753e-11 3.12283532e-12 2.30414646e-13 6.13786799e-13] observed orders [ 4.28  3.76 -1.41]
+BDF2 errors [2.46256617e-03 6.05612067e-04 1.50999639e-04 3.77536446e-05
+ 9.44235486e-06 2.36130741e-06] observed orders [2.02 2.   2.   2.   2.  ]
+
+=== E1 self-convergence (step halving, Richardson) + E2 error vs cost ===
+RK4 h: [8.e-04 4.e-04 2.e-04 1.e-04 5.e-05]
+RK4 |u_h-u_h/2|: [4.10023952e-10 2.40910726e-11 1.46000384e-12 8.93169836e-14]
+RK4 observed order: [4.09 4.04 4.03]
+RK4 Richardson err est (finer sol): [2.73349302e-11 1.60607150e-12 9.73335890e-14 5.95446557e-15]
+RK4 cost (f-evals, J counted as 3): [50000, 100000, 200000, 400000, 800000] wall s: [0.252 0.524 1.067 2.005 4.159]
+BDF2 h: [0.01       0.005      0.0025     0.00125    0.000625   0.0003125
+ 0.00015625]
+BDF2 |u_h-u_h/2|: [7.33657477e-05 2.13268364e-05 5.95007668e-06 1.59907399e-06
+ 4.17149259e-07 1.06729274e-07]
+BDF2 observed order: [1.78 1.84 1.9  1.94 1.97]
+BDF2 Richardson err est (finer sol): [2.44552492e-05 7.10894546e-06 1.98335889e-06 5.33024663e-07
+ 1.39049753e-07 3.55764246e-08]
+BDF2 cost (f-evals, J counted as 3): [5501, 10497, 20569, 40655, 80504, 160237, 320083] wall s: [0.046 0.084 0.162 0.313 0.629 1.278 2.485]
+independent check: |RK4 finest - Radau(rtol 1e-12)| = 8.305569271823898e-15
+independent check: |BDF2 finest - Radau(rtol 1e-12)| = 3.607178792578592e-08
+RK4 finest vs BDF2 finest: 3.607177962021665e-08
+
+=== E3 stability ===
+equilibrium [0.039602 0.980199 0.039602] eigenvalues [-1.21054486e+02  1.74707814e+01  9.36301283e-02]
+max |lambda| on cycle: 3005.9161378184576  min Re: -3005.9161378184576
+stiffness ratio max|Re lam| / (1/period~6.2): 18636.680054474436
+RK4 predicted step limit (linearization): 0.0009266038823782258
+RK4 sweep h: [0.000556 0.000602 0.000649 0.000695 0.000741 0.000788 0.000834 0.00088
+ 0.000927 0.000973 0.001019 0.001066 0.001112 0.001158 0.001205 0.001251
+ 0.001297]
+blow-up: [0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1]
+largest stable h observed: 0.0009729340764971371
+RK4 h=1.066e-03: fail=True at t=5.714
+
+=== E4 long-time behaviour (T=200, ~32 periods) ===
+RK4 h=8.34e-04: period=6.20944±4.2e-08 amp_z=0.3146 min x=8.07e-04 negative=False nfev=959296 Newton-fallbacks=0 t=4.9s
+RK4 h=4.17e-04: period=6.20944±1.9e-08 amp_z=0.3146 min x=8.07e-04 negative=False nfev=1918596 Newton-fallbacks=0 t=9.8s
+BDF2 h=1.00e-01: FAILED at t=4.200 (Newton did not converge)
+BDF2 h=5.00e-02: period=6.14981±7.1e-05 amp_z=0.3132 min x=-3.82e-04 negative=True nfev=17995 Newton-fallbacks=131 t=0.3s
+BDF2 h=2.00e-02: period=6.19839±1.9e-05 amp_z=0.3144 min x=-4.47e-04 negative=True nfev=31416 Newton-fallbacks=53 t=0.6s
+BDF2 h=1.00e-02: period=6.20641±1.2e-05 amp_z=0.3146 min x=9.49e-05 negative=False nfev=51370 Newton-fallbacks=0 t=1.0s
+BDF2 h=5.00e-03: period=6.20864±2.6e-06 amp_z=0.3146 min x=6.26e-04 negative=False nfev=92006 Newton-fallbacks=0 t=1.8s
+BDF2 h=2.50e-03: period=6.20923±6.8e-07 amp_z=0.3146 min x=8.07e-04 negative=False nfev=173953 Newton-fallbacks=0 t=3.4s
+BDF2 h=1.25e-03: period=6.20938±3.0e-07 amp_z=0.3146 min x=8.07e-04 negative=False nfev=334864 Newton-fallbacks=0 t=6.4s
+RK4 periods: 6.209436404 (h=8.34e-04), 6.209436405 (h=4.17e-04); difference 9.3e-10
+BDF2 period Richardson-extrapolated: 6.209435285; |P_rich - P_RK4| = 1.1e-06
+BDF2 period errors vs RK4: h=5.00e-02: 5.96e-02, h=2.00e-02: 1.10e-02, h=1.00e-02: 3.02e-03, h=5.00e-03: 7.99e-04, h=2.50e-03: 2.06e-04, h=1.25e-03: 5.24e-05
+BDF2 observed order of period error: [1.87 1.92 1.95 1.98]
+
+=== E5 tested explanation of BDF2 positivity loss ===
+implicit Euler h=2e-02: min (x,y,z) = [0.0008069  0.06153216 0.00323624]
+BDF2 h=2e-02: steps with negative history term: 67, steps with negative solution: 25, of which preceded by negative history term: 25
+implicit Euler h=5e-02: Newton FAILED at t=4.20
+BDF2 h=5e-02: steps with negative history term: 66, steps with negative solution: 23, of which preceded by negative history term: 23
+
+Total run time: 64.1 s

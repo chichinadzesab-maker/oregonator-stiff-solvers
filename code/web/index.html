@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chemical Clock · Oregonator — Saba Chichinadze</title>
+<style>
+:root{
+  --bg:#0b0f17; --panel:#121826; --panel2:#171f30; --line:#243049; --text:#e6ebf5; --mute:#8b97ad;
+  --x:#f5a524; --y:#2fbf9b; --z:#8f9bff; --rk:#4ea1ff; --bd:#ff6b6b; --ok:#3ecf8e; --warn:#f5a524; --bad:#ff5d5d;
+  --r:16px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:radial-gradient(1200px 700px at 20% -10%,#17213a 0%,var(--bg) 60%);color:var(--text);
+  font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:hidden}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 32px;position:sticky;top:0;z-index:5;
+  background:linear-gradient(var(--bg),rgba(11,15,23,.85));backdrop-filter:blur(8px)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.2px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--liq,#c33);box-shadow:0 0 14px var(--liq,#c33);transition:background .2s}
+nav{display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:999px;border:1px solid var(--line)}
+nav button{all:unset;cursor:pointer;padding:8px 18px;border-radius:999px;color:var(--mute);font-weight:500;transition:.25s}
+nav button:hover{color:var(--text)}
+nav button.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.who{color:var(--mute);font-size:13px}
+main{padding:8px 32px 40px;max-width:1400px;margin:0 auto}
+section{display:none;animation:fade .45s ease}
+section.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.card{background:linear-gradient(180deg,var(--panel),#0f1522);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+h2{font-size:28px;font-weight:600;letter-spacing:-.3px}
+.sub{color:var(--mute);margin-top:4px}
+.label{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mute)}
+.row{display:flex;gap:16px;align-items:center}
+.btn{all:unset;cursor:pointer;padding:9px 16px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-weight:500;transition:.2s}
+.btn:hover{border-color:#3a4a6e}
+.btn.primary{background:#e6ebf5;color:#0b0f17;border-color:#e6ebf5}
+.seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{all:unset;cursor:pointer;padding:6px 12px;border-radius:8px;color:var(--mute);font-size:13px}
+.seg button.on{background:#26324d;color:var(--text)}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;width:100%}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:#26324d}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:#e6ebf5;box-shadow:0 0 0 5px rgba(230,235,245,.12)}
+input[type=range]::-moz-range-track{height:6px;border-radius:6px;background:#26324d}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:none;border-radius:50%;background:#e6ebf5}
+canvas{display:block;width:100%}
+
+/* ---------- Reaction ---------- */
+.stage{display:grid;grid-template-columns:minmax(320px,420px) 1fr;gap:18px;margin-top:18px}
+.beakerCard{display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:560px;position:relative;overflow:hidden}
+.glow{position:absolute;inset:auto;width:420px;height:420px;border-radius:50%;top:60px;filter:blur(70px);opacity:.35;background:var(--liq);transition:background .15s}
+svg.beaker{width:100%;max-width:330px;position:relative}
+.phase{text-align:center;min-height:64px}
+.phase b{font-size:20px;display:block;transition:color .3s}
+.phase span{color:var(--mute);font-size:14px}
+.right{display:grid;grid-template-rows:auto auto;gap:18px}
+.bottom{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.eq{font-family:"Cambria Math",Cambria,Georgia,serif;font-size:17px;display:grid;grid-template-columns:1fr auto;row-gap:10px;align-items:center;margin-top:12px}
+.eq .v{font-family:Consolas,monospace;font-size:13px;color:var(--mute);text-align:right;min-width:110px}
+.meter{margin-top:16px}
+.bar{height:8px;border-radius:8px;background:#1e2840;overflow:hidden;margin-top:6px}
+.bar>div{height:100%;border-radius:8px;background:linear-gradient(90deg,var(--ok),var(--warn),var(--bad));transition:width .12s}
+.small{font-size:13px;color:var(--mute)}
+.mono{font-family:Consolas,monospace}
+.controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px;width:100%}
+.controls .grow{flex:1;min-width:120px}
+
+/* ---------- Duel ---------- */
+.hpick{margin-top:18px}
+.hval{font-size:42px;font-weight:600;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.track{position:relative;margin-top:10px}
+.marks{position:relative;height:38px;margin-top:6px}
+.mark{position:absolute;transform:translateX(-50%);font-size:12px;color:var(--mute);text-align:center;white-space:nowrap}
+.mark:before{content:"";display:block;width:1px;height:10px;background:#3a4a6e;margin:0 auto 4px}
+.duel{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.mhead{display:flex;justify-content:space-between;align-items:center}
+.mname{font-size:20px;font-weight:600}
+.badge{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600}
+.b-ok{background:rgba(62,207,142,.12);color:var(--ok)}
+.b-warn{background:rgba(245,165,36,.13);color:var(--warn)}
+.b-bad{background:rgba(255,93,93,.13);color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute)}
+.stat .n{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.verdict{margin-top:18px;text-align:center;font-size:18px;min-height:30px;transition:opacity .3s}
+
+/* ---------- Results ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:18px}
+.kpi .n{font-size:34px;font-weight:600;letter-spacing:-.5px}
+.kpi .t{color:var(--mute);font-size:13px}
+.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
+.fig{cursor:zoom-in;padding:10px;transition:transform .25s,border-color .25s}
+.fig:hover{transform:translateY(-3px);border-color:#3a4a6e}
+.fig img{width:100%;height:210px;object-fit:contain;border-radius:10px;background:#fff;display:block}
+.fig b{display:block;margin-top:12px;font-size:15px}
+.cap{margin-top:6px;font-size:13.5px;color:#b5bfd2;line-height:1.55}
+.cap div{margin-top:4px}
+.cap em{font-style:normal;color:var(--text);font-weight:600}
+.lightbox{position:fixed;inset:0;background:rgba(5,8,14,.92);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:20;cursor:zoom-out;padding:32px;gap:20px}
+.lightbox.on{display:flex;animation:fade .25s}
+.lightbox img{max-width:92%;max-height:68vh;border-radius:12px;background:#fff}
+.lightbox .cap{max-width:900px;font-size:19px;text-align:center;color:#d5dcea}
+.lightbox .cap div{margin-top:8px}
+.lightbox b{font-size:24px;margin:0}
+
+/* ---------- Submission ---------- */
+.files{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
+.file{display:flex;gap:14px;align-items:flex-start;text-decoration:none;color:inherit;transition:transform .2s,border-color .2s}
+.file:hover{transform:translateY(-2px);border-color:#3a4a6e}
+.ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.file b{display:block}
+.file span{color:var(--mute);font-size:13px}
+.checks{columns:2;column-gap:32px;margin-top:12px}
+.checks div{break-inside:avoid;padding:6px 0;border-bottom:1px solid #1c2538;font-size:14px}
+.checks div:before{content:"✓";color:var(--ok);font-weight:700;margin-right:10px}
+details summary{cursor:pointer;list-style:none;font-weight:600}
+details summary::-webkit-details-marker{display:none}
+details summary:after{content:" +";color:var(--mute)}
+details[open] summary:after{content:" −"}
+@media (max-width:1000px){.stage,.duel,.bottom{grid-template-columns:1fr}.gallery,.files,.kpis{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="dot" id="dot"></div>Chemical Clock</div>
+  <nav id="nav">
+    <button data-v="reaction" class="on">Reaction</button>
+    <button data-v="duel">Method duel</button>
+    <button data-v="results">Results</button>
+    <button data-v="files">Submission</button>
+  </nav>
+  <div class="who">Saba Chichinadze · SC Project 2</div>
+</header>
+
+<main>
+<!-- ===================== REACTION ===================== -->
+<section id="reaction" class="on">
+  <h2>A reaction that keeps time</h2>
+  <div class="sub">Belousov–Zhabotinsky reaction · Oregonator model, solved live in your browser</div>
+  <div class="stage">
+    <div class="card beakerCard">
+      <div class="glow" id="glow"></div>
+      <svg class="beaker" viewBox="0 0 300 380" aria-label="beaker">
+        <defs>
+          <clipPath id="inside"><path d="M62 70 L62 300 Q62 342 104 342 L196 342 Q238 342 238 300 L238 70 Z"/></clipPath>
+          <linearGradient id="shine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".25" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>
+          <radialGradient id="swirl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+        </defs>
+        <g clip-path="url(#inside)">
+          <rect id="liq" x="40" y="110" width="220" height="260" fill="#c33"/>
+          <path id="surf" d="" fill="#c33"/>
+          <ellipse id="vortex" cx="150" cy="230" rx="70" ry="90" fill="url(#swirl)"/>
+          <rect x="40" y="60" width="220" height="300" fill="url(#shine)"/>
+          <g id="stir" transform="translate(150 326)"><rect x="-28" y="-5" width="56" height="10" rx="5" fill="#f1f3f7" opacity=".92"/></g>
+        </g>
+        <path d="M54 58 L62 70 L62 300 Q62 342 104 342 L196 342 Q238 342 238 300 L238 70 L246 58" fill="none" stroke="#c9d3e6" stroke-opacity=".55" stroke-width="3.5" stroke-linejoin="round"/>
+        <g stroke="#c9d3e6" stroke-opacity=".35" stroke-width="2"><line x1="226" y1="150" x2="238" y2="150"/><line x1="230" y1="200" x2="238" y2="200"/><line x1="226" y1="250" x2="238" y2="250"/></g>
+        <rect x="70" y="352" width="160" height="16" rx="6" fill="#1c2538"/>
+      </svg>
+      <div class="phase"><b id="phaseT">—</b><span id="phaseS"></span></div>
+      <div class="controls">
+        <button class="btn primary" id="play">Pause</button>
+        <div class="grow"><div class="label">Speed</div><input type="range" id="speed" min="0.2" max="4" step="0.1" value="1.4"></div>
+        <div class="seg" id="ind"><button data-i="ferroin" class="on">Ferroin</button><button data-i="cerium">Cerium</button></div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div class="label">Concentrations over time (log scale)</div>
+          <div class="legend"><span><i style="background:var(--x)"></i>x · HBrO₂</span><span><i style="background:var(--y)"></i>y · Br⁻</span><span><i style="background:var(--z)"></i>z · Ce(IV)</span></div>
+        </div>
+        <canvas id="ts" height="230"></canvas>
+      </div>
+      <div class="bottom">
+        <div class="card">
+          <div class="label">Limit cycle · x vs z</div>
+          <canvas id="pp" height="250"></canvas>
+        </div>
+        <div class="card">
+          <div class="label">The math, right now</div>
+          <div class="eq">
+            <div>ε ẋ = x(1−x) + y(q−x)</div><div class="v" id="dx"></div>
+            <div>δ ẏ = −qy − xy + fz</div><div class="v" id="dy"></div>
+            <div>ż = x − z</div><div class="v" id="dz"></div>
+          </div>
+          <div class="meter">
+            <div class="row" style="justify-content:space-between"><span class="small">Stiffness ρ(J)</span><span class="mono" id="rho"></span></div>
+            <div class="bar"><div id="rhoBar"></div></div>
+            <div class="row" style="justify-content:space-between;margin-top:10px"><span class="small">Largest step RK4 survives now</span><span class="mono" id="hmax"></span></div>
+          </div>
+          <div class="small" style="margin-top:12px">t = <span class="mono" id="tnow"></span> · cycle <span class="mono" id="cyc"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== DUEL ===================== -->
+<section id="duel">
+  <h2>Same equations, two methods</h2>
+  <div class="sub">Drag the step size. Both methods solve t ∈ [0, 80] instantly.</div>
+  <div class="card hpick">
+    <div class="row" style="justify-content:space-between;align-items:flex-end">
+      <div><div class="label">Step size h</div><div class="hval mono" id="hv"></div></div>
+      <div class="small" id="hx"></div>
+    </div>
+    <div class="track"><input type="range" id="hs" min="0" max="1000" value="200"></div>
+    <div class="marks" id="marks"></div>
+  </div>
+  <div class="duel">
+    <div class="card">
+      <div class="mhead"><div><div class="mname" style="color:var(--rk)">RK4</div><div class="small">explicit · order 4</div></div><div class="badge" id="rkB"></div></div>
+      <canvas id="rkC" height="210"></canvas>
+      <div class="stats" id="rkS"></div>
+    </div>
+    <div class="card">
+      <div class="mhead"><div><div class="mname" style="color:var(--bd)">BDF2</div><div class="small">implicit · order 2 · A-stable</div></div><div class="badge" id="bdB"></div></div>
+      <canvas id="bdC" height="210"></canvas>
+      <div class="stats" id="bdS"></div>
+    </div>
+  </div>
+  <div class="verdict" id="verdict"></div>
+</section>
+
+<!-- ===================== RESULTS ===================== -->
+<section id="results">
+  <h2>What the experiments showed</h2>
+  <div class="sub">All numbers from <span class="mono">results/p2_chichinadze_saba_log.txt</span>. Click a figure to enlarge.</div>
+  <div class="kpis">
+    <div class="card kpi"><div class="n">4.03 · 1.97</div><div class="t">observed order RK4 · BDF2<br>(theory 4 · 2)</div></div>
+    <div class="card kpi"><div class="n">9.3 → 9.7<span style="font-size:18px">×10⁻⁴</span></div><div class="t">RK4 step limit<br>predicted → observed</div></div>
+    <div class="card kpi"><div class="n">6.20944</div><div class="t">period of the clock<br>RK4 & BDF2 agree to 10⁻⁶</div></div>
+    <div class="card kpi"><div class="n">25 / 25</div><div class="t">negative BDF2 steps explained<br>by its history term</div></div>
+  </div>
+  <div class="gallery" id="gallery"></div>
+</section>
+
+<!-- ===================== FILES ===================== -->
+<section id="files">
+  <h2>Submission</h2>
+  <div class="sub">Everything the assignment asks for, in one place.</div>
+  <div class="files" id="fileList"></div>
+  <div class="card" style="margin-top:18px">
+    <details><summary>Requirements checklist</summary>
+      <div class="checks">
+        <div>Real process, source cited (Field–Noyes 1974)</div>
+        <div>Nonlinear ODE IVP, dimension 3, limit cycle</div>
+        <div>Two methods, choice justified (RK4, BDF2)</div>
+        <div>Theory: consistency, order, zero-stability, A-stability</div>
+        <div>Code verified on a manufactured solution</div>
+        <div>Observed order by step halving + Richardson</div>
+        <div>Error against cost</div>
+        <div>Linearisation: equilibrium and along the cycle</div>
+        <div>Stability regions and the step each allows</div>
+        <div>Instability shown and removed</div>
+        <div>Long time: equilibrium, periodic orbit, positivity</div>
+        <div>Own criteria stated before results</div>
+        <div>Conclusion per criterion, explanation tested (E5)</div>
+        <div>AI Usage and Transparency section + slide</div>
+        <div>Report ≤ 8 pages, slides ≤ 8, TeX + PDF</div>
+        <div>README, deterministic, runs in &lt; 10 min</div>
+      </div>
+    </details>
+  </div>
+</section>
+</main>
+
+<div class="lightbox" id="lb"><img id="lbImg" alt=""><div id="lbCap"></div></div>
+
+<script>
+"use strict";
+/* ================= Model (same as code/p2_chichinadze_saba_model.py) ================= */
+const EPS=4e-2, DEL=4e-4, Q=8e-4, FF=1.0;
+function F(u,o){const x=u[0],y=u[1],z=u[2];
+  o[0]=(x*(1-x)+y*(Q-x))/EPS; o[1]=(-Q*y-x*y+FF*z)/DEL; o[2]=x-z; return o;}
+function Jac(u){const x=u[0],y=u[1];
+  return [[(1-2*x-y)/EPS,(Q-x)/EPS,0],[-y/DEL,-(Q+x)/DEL,FF/DEL],[1,0,-1]];}
+
+/* RK4 step (in place) */
+const k1=[0,0,0],k2=[0,0,0],k3=[0,0,0],k4=[0,0,0],tmp=[0,0,0];
+function rk4Step(u,h){
+  F(u,k1); for(let i=0;i<3;i++)tmp[i]=u[i]+h/2*k1[i];
+  F(tmp,k2); for(let i=0;i<3;i++)tmp[i]=u[i]+h/2*k2[i];
+  F(tmp,k3); for(let i=0;i<3;i++)tmp[i]=u[i]+h*k3[i];
+  F(tmp,k4); for(let i=0;i<3;i++)u[i]+=h/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]);
+}
+/* 3x3 linear solve, Gaussian elimination with partial pivoting */
+function solve3(A,b){const M=A.map((r,i)=>[r[0],r[1],r[2],b[i]]);
+  for(let c=0;c<3;c++){let p=c;for(let r=c+1;r<3;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
+    [M[c],M[p]]=[M[p],M[c]];for(let r=c+1;r<3;r++){const f=M[r][c]/M[c][c];for(let k=c;k<4;k++)M[r][k]-=f*M[c][k];}}
+  const x=[0,0,0];for(let r=2;r>=0;r--){let s=M[r][3];for(let k=r+1;k<3;k++)s-=M[r][k]*x[k];x[r]=s/M[r][r];}return x;}
+/* Newton for u - c - gh F(u) = 0 : simplified, then full-Newton fallback (as in the Python code) */
+const fb=[0,0,0];
+function newton(c,gh,guess,safe,st){
+  for(let stage=1;stage<=2;stage++){
+    const u=(stage===1?guess:safe).slice();
+    let Jm=Jac(u); let M=Jm.map((r,i)=>r.map((v,j)=>(i===j?1:0)-gh*v)); st.nfev++;
+    const maxit=stage===1?20:50;
+    for(let it=0;it<maxit;it++){
+      F(u,fb); st.nfev++;
+      if(stage===2&&it>0){Jm=Jac(u);M=Jm.map((r,i)=>r.map((v,j)=>(i===j?1:0)-gh*v));}
+      const G=[u[0]-c[0]-gh*fb[0],u[1]-c[1]-gh*fb[1],u[2]-c[2]-gh*fb[2]];
+      const du=solve3(M,[-G[0],-G[1],-G[2]]);
+      let ok=true,conv=0;
+      for(let i=0;i<3;i++){u[i]+=du[i];if(!isFinite(u[i]))ok=false;conv=Math.max(conv,Math.abs(du[i])/(1+Math.abs(u[i])));}
+      if(!ok)break;
+      if(conv<1e-10)return u;
+    }
+    if(stage===1)st.fallbacks++;
+  }
+  return null;
+}
+
+/* ================= Navigation ================= */
+const views=["reaction","duel","results","files"];
+function show(v){history.replaceState(null,"","#"+v);document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  views.forEach(id=>document.getElementById(id).classList.toggle("on",id===v));
+  if(v==="duel")runDuel(); requestAnimationFrame(sizeAll);}
+document.getElementById("nav").onclick=e=>{if(e.target.dataset.v)show(e.target.dataset.v);};
+addEventListener("keydown",e=>{if(e.key>="1"&&e.key<="4")show(views[+e.key-1]);
+  if(e.code==="Space"&&document.getElementById("reaction").classList.contains("on")){e.preventDefault();togglePlay();}});
+
+/* ================= Canvas helpers ================= */
+function fit(cv){if(!cv.dataset.h)cv.dataset.h=cv.getAttribute("height"); // remember the CSS height once
+  const r=cv.getBoundingClientRect(),d=devicePixelRatio||1,h=+cv.dataset.h;
+  cv.width=Math.max(1,r.width*d);cv.height=h*d;cv.style.height=h+"px";const c=cv.getContext("2d");c.setTransform(d,0,0,d,0,0);c.W=r.width;c.H=h;return c;}
+let ctxTS,ctxPP,ctxRK,ctxBD;
+function sizeAll(){ctxTS=fit(ts);ctxPP=fit(pp);ctxRK=fit(rkC);ctxBD=fit(bdC);if(duelRes)drawDuel(1);}
+addEventListener("resize",sizeAll);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function axes(c,L,R,T,B,yt,xt,yl){c.strokeStyle="#1f2a40";c.fillStyle="#6f7b93";c.font="11px Segoe UI";c.lineWidth=1;
+  yt.forEach(([v,s])=>{c.beginPath();c.moveTo(L,v);c.lineTo(c.W-R,v);c.stroke();c.fillText(s,4,v+4);});
+  xt.forEach(([v,s])=>{c.fillText(s,v-8,c.H-6);});
+  if(yl){c.save();c.translate(c.W-R+4,T+8);c.fillText(yl,0,0);c.restore();}}
+
+/* ================= Live reaction ================= */
+const ts=document.getElementById("ts"),pp=document.getElementById("pp"),rkC=document.getElementById("rkC"),bdC=document.getElementById("bdC");
+let U=[0.1,0.1,0.1],T=0,playing=true,speed=1.4,indicator="ferroin",cycles=0,lastZ=0.1;
+const HL=4e-4;                         // live step: RK4, well inside its stability limit
+const hist=[];const WIN=30;let nextSample=0;
+function togglePlay(){playing=!playing;play.textContent=playing?"Pause":"Play";}
+play.onclick=togglePlay;
+document.getElementById("speed").oninput=e=>speed=+e.target.value;
+ind.onclick=e=>{if(!e.target.dataset.i)return;indicator=e.target.dataset.i;ind.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b===e.target));};
+
+function lerp(a,b,s){return a.map((v,i)=>v+(b[i]-v)*s);}
+function liquidColor(z){const s=Math.min(1,Math.max(0,Math.sqrt(z/0.32)));
+  if(indicator==="ferroin"){ // ferroin (Fe(II), red) -> ferriin (Fe(III), blue)
+    const c=s<.5?lerp([196,38,52],[132,52,150],s*2):lerp([132,52,150],[38,96,222],(s-.5)*2);return `rgb(${c.map(Math.round)})`;}
+  const c=lerp([214,224,226],[246,196,34],s);const a=0.38+0.55*s;return `rgba(${c.map(Math.round)},${a.toFixed(2)})`;} // Ce(III) colourless -> Ce(IV) yellow
+
+function eig3(A){ // eigenvalues via Durand–Kerner on the characteristic polynomial
+  const tr=A[0][0]+A[1][1]+A[2][2];
+  const m2=A[0][0]*A[1][1]-A[0][1]*A[1][0]+A[0][0]*A[2][2]-A[0][2]*A[2][0]+A[1][1]*A[2][2]-A[1][2]*A[2][1];
+  const det=A[0][0]*(A[1][1]*A[2][2]-A[1][2]*A[2][1])-A[0][1]*(A[1][0]*A[2][2]-A[1][2]*A[2][0])+A[0][2]*(A[1][0]*A[2][1]-A[1][1]*A[2][0]);
+  const a=-tr,b=m2,cc=-det; const R=1+Math.max(Math.abs(a),Math.abs(b),Math.abs(cc));
+  let r=[[R*.4,R*.9],[-R*.7,R*.3],[R*.1,-R*.8]];
+  const mul=(p,q)=>[p[0]*q[0]-p[1]*q[1],p[0]*q[1]+p[1]*q[0]];
+  const div=(p,q)=>{const d=q[0]*q[0]+q[1]*q[1];return[(p[0]*q[0]+p[1]*q[1])/d,(p[1]*q[0]-p[0]*q[1])/d];};
+  for(let it=0;it<200;it++){for(let i=0;i<3;i++){const x=r[i];
+    const x2=mul(x,x),x3=mul(x2,x);const f=[x3[0]+a*x2[0]+b*x[0]+cc,x3[1]+a*x2[1]+b*x[1]];
+    let d=[1,0];for(let j=0;j<3;j++)if(j!==i)d=mul(d,[x[0]-r[j][0],x[1]-r[j][1]]);
+    const s=div(f,d);r[i]=[x[0]-s[0],x[1]-s[1]];}}
+  return r;}
+
+const phases=[
+  {t:"Burst",s:"HBrO₂ multiplies itself and oxidises the catalyst: the colour flips",c:"#ff8a65"},
+  {t:"Reset",s:"the oxidised catalyst releases bromide, which shuts the burst down",c:"#8f9bff"},
+  {t:"Recovery",s:"bromide is slowly used up; when it is low enough, the next burst fires",c:"#2fbf9b"}];
+function phaseOf(u){if(u[0]>0.05)return phases[0];if(u[2]>0.1&&u[1]>1.2)return phases[1];return phases[2];}
+
+const surf=document.getElementById("surf"),liq=document.getElementById("liq"),stir=document.getElementById("stir"),vortex=document.getElementById("vortex");
+let wall=0,lastPhase=null;
+function frame(now){
+  const dt=Math.min(0.05,(now-(frame.prev||now))/1000);frame.prev=now;wall+=dt;
+  if(playing){const tEnd=T+speed*dt;
+    while(T<tEnd){rk4Step(U,HL);T+=HL;
+      if(T>=nextSample){hist.push([T,U[0],U[1],U[2]]);nextSample=T+0.02;}
+      if(lastZ<0.16&&U[2]>=0.16)cycles++;lastZ=U[2];}
+    while(hist.length&&hist[0][0]<T-WIN)hist.shift();}
+  // beaker
+  const col=liquidColor(U[2]);liq.setAttribute("fill",col);surf.setAttribute("fill",col);
+  document.documentElement.style.setProperty("--liq",col);
+  let d="M40 120 ";for(let x=40;x<=260;x+=10){const y=112+3*Math.sin(x/22+wall*3)+2*Math.sin(x/9-wall*2);d+=`L${x} ${y.toFixed(1)} `;}
+  surf.setAttribute("d",d+"L260 140 L40 140 Z");
+  const ang=wall*(playing?9:0)*speed;stir.setAttribute("transform",`translate(150 326) scale(${Math.cos(ang).toFixed(3)} 1)`);
+  vortex.setAttribute("rx",(60+12*Math.sin(wall*2)).toFixed(1));
+  const ph=phaseOf(U);if(ph!==lastPhase){phaseT.textContent=ph.t;phaseT.style.color=ph.c;phaseS.textContent=ph.s;lastPhase=ph;}
+  // math panel
+  const f=F(U,[0,0,0]);
+  dx.textContent="ẋ = "+fmt(f[0]);dy.textContent="ẏ = "+fmt(f[1]);dz.textContent="ż = "+fmt(f[2]);
+  const ev=eig3(Jac(U));const rho=Math.max(...ev.map(e=>Math.hypot(e[0],e[1])));
+  rho_.textContent=rho.toFixed(0);rhoBar.style.width=(100*Math.min(1,Math.log10(rho)/Math.log10(3500))).toFixed(1)+"%";
+  hmax.textContent=(2.785/rho).toExponential(1);
+  tnow.textContent=T.toFixed(2);cyc.textContent=cycles;
+  drawTS();drawPP();
+  requestAnimationFrame(frame);}
+const rho_=document.getElementById("rho");
+function fmt(v){const a=Math.abs(v);return (v<0?"−":"+")+(a>=1000?a.toExponential(1):a>=1?a.toFixed(2):a.toExponential(1));}
+
+const LYMIN=-4,LYMAX=2.5;
+function drawTS(){const c=ctxTS;if(!c)return;c.clearRect(0,0,c.W,c.H);const L=40,R=10,Tp=10,B=22;
+  const X=t=>L+(t-(T-WIN))/WIN*(c.W-L-R),Y=v=>Tp+(LYMAX-Math.log10(Math.max(v,1e-6)))/(LYMAX-LYMIN)*(c.H-Tp-B);
+  axes(c,L,R,Tp,B,[[Y(100),"10²"],[Y(1),"10⁰"],[Y(.01),"10⁻²"],[Y(1e-4),"10⁻⁴"]],[]);
+  c.fillStyle="#6f7b93";c.fillText("time →",c.W-50,c.H-6);
+  [[1,"--x"],[2,"--y"],[3,"--z"]].forEach(([k,v])=>{c.strokeStyle=css(v);c.lineWidth=2;c.beginPath();
+    hist.forEach((p,i)=>{const px=X(p[0]),py=Y(p[k]);i?c.lineTo(px,py):c.moveTo(px,py);});c.stroke();});}
+function drawPP(){const c=ctxPP;if(!c)return;c.clearRect(0,0,c.W,c.H);const L=36,R=10,Tp=10,B=22;
+  const X=x=>L+(Math.log10(Math.max(x,1e-4))+4)/4*(c.W-L-R),Y=z=>Tp+(0.35-z)/0.35*(c.H-Tp-B);
+  axes(c,L,R,Tp,B,[[Y(.3),"0.3"],[Y(.2),"0.2"],[Y(.1),"0.1"],[Y(0),"0"]],[[X(1e-3),"10⁻³"],[X(1e-2),"10⁻²"],[X(.1),"10⁻¹"],[X(1),"1"]]);
+  const n=hist.length;for(let i=1;i<n;i++){const a=i/n;c.strokeStyle=`rgba(143,155,255,${(a*a*.9).toFixed(3)})`;c.lineWidth=2;
+    c.beginPath();c.moveTo(X(hist[i-1][1]),Y(hist[i-1][3]));c.lineTo(X(hist[i][1]),Y(hist[i][3]));c.stroke();}
+  c.fillStyle="#e6ebf5";c.beginPath();c.arc(X(U[0]),Y(U[2]),5,0,7);c.fill();
+  c.fillStyle="#6f7b93";c.fillText("✶ unstable equilibrium",X(0.0396)-6,Y(0.0396)+4);
+  c.fillText("x (log)",c.W-44,c.H-22);}
+
+/* ================= Method duel ================= */
+const HMIN=Math.log10(2e-4),HMAX=Math.log10(0.12),TD=80;
+const hOf=s=>Math.pow(10,HMIN+(HMAX-HMIN)*s/1000),sOf=h=>1000*(Math.log10(h)-HMIN)/(HMAX-HMIN);
+document.getElementById("marks").innerHTML=[[9.27e-4,"RK4 limit h*"],[0.013,"BDF2 goes negative"],[0.07,"Newton fails"]]
+  .map(([h,t])=>`<div class="mark" style="left:${(sOf(h)/10).toFixed(2)}%">${t}</div>`).join("");
+function periodTracker(){let prev=null,cr=[];return{add(t,z){if(prev&&t>10&&prev[1]<0.16&&z>=0.16)cr.push(prev[0]+(0.16-prev[1])*(t-prev[0])/(z-prev[1]));prev=[t,z];},
+  get(){return cr.length>1?(cr[cr.length-1]-cr[0])/(cr.length-1):NaN;}};}
+function runRK(h){const n=Math.round(TD/h),u=[0.1,0.1,0.1],stride=Math.max(1,Math.floor(n/1400)),pts=[[0,0.1]],P=periodTracker();
+  let fail=null,minx=1;for(let k=1;k<=n;k++){rk4Step(u,h);const t=k*h;
+    if(!(isFinite(u[0])&&isFinite(u[1])&&isFinite(u[2]))||Math.max(Math.abs(u[0]),Math.abs(u[1]),Math.abs(u[2]))>1e8){fail=t;pts.push([t,1e9]);break;}
+    minx=Math.min(minx,u[0],u[1],u[2]);P.add(t,u[2]);if(k%stride===0)pts.push([t,u[2]]);}
+  return{pts,fail,minx,nfev:4*(fail?Math.round(fail/h):n),period:P.get(),steps:n};}
+function runBD(h){const n=Math.round(TD/h),st={nfev:1,fallbacks:0},stride=Math.max(1,Math.floor(n/1400)),pts=[[0,0.1]],P=periodTracker();
+  let up=[0.1,0.1,0.1];const F0=F(up,[0,0,0]);
+  let u=newton(up.map((v,i)=>v+h/2*F0[i]),h/2,up.map((v,i)=>v+h*F0[i]),up,st);
+  let fail=null,minx=1;if(!u)return{pts,fail:h,minx,nfev:st.nfev,period:NaN,steps:n,fallbacks:st.fallbacks};
+  pts.push([h,u[2]]);
+  for(let k=1;k<n;k++){const t=(k+1)*h;const c=u.map((v,i)=>4/3*v-1/3*up[i]);const g=u.map((v,i)=>2*v-up[i]);
+    const un=newton(c,2/3*h,g,u,st);if(!un){fail=t;break;}
+    up=u;u=un;minx=Math.min(minx,u[0],u[1],u[2]);P.add(t,u[2]);if(k%stride===0)pts.push([t,u[2]]);}
+  return{pts,fail,minx,nfev:st.nfev,period:P.get(),steps:n,fallbacks:st.fallbacks};}
+
+let duelRes=null,anim=0,pending=false;
+const hs=document.getElementById("hs");
+hs.oninput=()=>{hv.textContent=hOf(+hs.value).toExponential(2);if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;runDuel();});}};
+function runDuel(){const h=hOf(+hs.value);hv.textContent=h.toExponential(2);
+  hx.textContent=`${Math.round(TD/h).toLocaleString()} steps · ${(h/9.27e-4).toFixed(2)} × RK4 limit`;
+  duelRes={h,rk:runRK(h),bd:runBD(h)};anim=performance.now();updateDuelText();animDuel();}
+function animDuel(){const s=Math.min(1,(performance.now()-anim)/650);drawDuel(1-Math.pow(1-s,3));if(s<1)requestAnimationFrame(animDuel);}
+function drawDuel(s){if(!duelRes||!ctxRK)return;[[ctxRK,duelRes.rk,"--rk"],[ctxBD,duelRes.bd,"--bd"]].forEach(([c,r,col])=>{
+  c.clearRect(0,0,c.W,c.H);const L=40,R=10,Tp=10,B=22;
+  const X=t=>L+t/TD*(c.W-L-R),Y=v=>{const lv=Math.log10(Math.min(Math.max(Math.abs(v),1e-4),1e3));return Tp+(3-lv)/7*(c.H-Tp-B);};
+  axes(c,L,R,Tp,B,[[Y(100),"10²"],[Y(1),"10⁰"],[Y(.01),"10⁻²"],[Y(1e-4),"10⁻⁴"]],[[X(0),"0"],[X(20),"20"],[X(40),"40"],[X(60),"60"],[X(80),"80"]]);
+  c.fillStyle="#6f7b93";c.fillText("z · Ce(IV)",L+6,Tp+12);
+  const n=Math.max(2,Math.floor(r.pts.length*s));c.strokeStyle=css(col);c.lineWidth=2;c.beginPath();
+  for(let i=0;i<n;i++){const p=r.pts[i];const px=X(p[0]),py=Y(p[1]);i?c.lineTo(px,py):c.moveTo(px,py);}c.stroke();
+  if(r.fail&&s===1){c.fillStyle=css("--bad");c.beginPath();c.arc(X(r.fail),Y(r.pts[r.pts.length-1][1]),6,0,7);c.fill();}});}
+function badge(el,cls,txt){el.className="badge "+cls;el.textContent=txt;}
+function stat(k,v){return `<div class="stat"><div class="k">${k}</div><div class="n">${v}</div></div>`;}
+function updateDuelText(){const {rk,bd,h}=duelRes;
+  if(rk.fail)badge(rkB,"b-bad",`Blew up at t = ${rk.fail.toFixed(2)}`);else badge(rkB,"b-ok","Stable");
+  if(bd.fail)badge(bdB,"b-bad",`Newton failed at t = ${bd.fail.toFixed(2)}`);
+  else if(bd.minx<0)badge(bdB,"b-warn","Negative concentrations");else badge(bdB,"b-ok","Stable");
+  const per=r=>isFinite(r.period)&&!r.fail?r.period.toFixed(4):"—";
+  rkS.innerHTML=stat("f-evals",rk.nfev.toLocaleString())+stat("period",per(rk))+stat("min value",rk.fail?"—":rk.minx.toExponential(1))+stat("steps",rk.steps.toLocaleString());
+  bdS.innerHTML=stat("f-evals",bd.nfev.toLocaleString())+stat("period",per(bd))+stat("min value",bd.fail?"—":bd.minx.toExponential(1))+stat("Newton rescues",bd.fallbacks);
+  let v;
+  if(bd.fail)v="Even BDF2 fails: Newton cannot solve the implicit step across the spike.";
+  else if(rk.fail&&bd.minx<0)v="BDF2 survives, but concentrations go negative: impossible chemistry.";
+  else if(rk.fail)v="RK4 explodes: at the spike hλ leaves its stability region. A-stable BDF2 carries on.";
+  else v="Both stable. RK4 is far more accurate here, but it is forced to take tiny steps.";
+  verdict.textContent=v;}
+
+/* ================= Results & files ================= */
+const R="../../results/p2_chichinadze_saba_";
+const figs=[
+ ["E1_E2_convergence_cost.png","Accuracy and cost",[
+   ["Left","The bigger the step, the bigger the error, and each method follows its theoretical rate: halve the step and the RK4 error drops 16×, the BDF2 error 4×."],
+   ["Right","For the same amount of computing work, RK4 is far more accurate."]]],
+ ["E3_stability.png","When a method breaks",[
+   ["Left","The shaded area is RK4's safe zone. At a step of 0.00093 the problem just fits inside, and slightly larger it leaves. The limit was predicted before any run."],
+   ["Right","Just above that step, RK4 (orange) breaks at the first spike. A smaller step, or BDF2 with a 10× larger step, keeps going."]]],
+ ["E4_longtime.png","After a long time",[
+   ["Left","Both methods settle on the same repeating cycle: the reaction keeps ticking forever."],
+   ["Middle","With large steps BDF2 runs slightly fast and drifts ahead of the true rhythm."],
+   ["Right","That rhythm error shrinks 4× every time the step is halved."]]],
+ ["E3_stiffness_along_cycle.png","Where the difficulty is",[
+   ["","Calm most of the time, but at each colour flip the chemistry becomes about 3000× faster. That moment decides how small the step must be."]]],
+ ["E0_verification.png","Checking the code",[
+   ["","On a test problem with a known answer, both methods reach exactly their theoretical accuracy, so the code is correct."]]]];
+const capHTML=c=>`<div class="cap">${c.map(([k,t])=>`<div>${k?`<em>${k}:</em> `:""}${t}</div>`).join("")}</div>`;
+gallery.innerHTML=figs.map(([f,t,c],i)=>`<div class="card fig" data-i="${i}"><img src="${R+f}" alt="${t}" loading="lazy"><b>${t}</b>${capHTML(c)}</div>`).join("");
+gallery.onclick=e=>{const f=e.target.closest(".fig");if(f){const [src,t,c]=figs[+f.dataset.i];lbImg.src=R+src;
+  lbCap.innerHTML=`<b>${t}</b>${capHTML(c)}`;lb.classList.add("on");}};
+lb.onclick=()=>lb.classList.remove("on");
+const files=[["PDF","#ff6b6b","Report","4 pages · TeX + PDF","../../report/p2_sc_chichinadze_saba_report.pdf"],
+ ["PDF","#f5a524","Presentation","7 slides · TeX + PDF","../../presentation/p2_sc_chichinadze_saba_presentation.pdf"],
+ ["PY","#4ea1ff","Model","Oregonator, Jacobian, equilibrium","../p2_chichinadze_saba_model.py"],
+ ["PY","#4ea1ff","Methods","RK4 and BDF2 + Newton, from scratch","../p2_chichinadze_saba_methods.py"],
+ ["PY","#4ea1ff","Experiments","E0–E5, writes all results (~1 min)","../p2_chichinadze_saba_experiments.py"],
+ ["LOG","#3ecf8e","Results log","every number in the report","../../results/p2_chichinadze_saba_log.txt"],
+ ["MD","#8f9bff","README","environment, how to run","../../README_chichinadze_saba.md"],
+ ["DIR","#8f9bff","Results folder","figures, tables, log","../../results/"],
+ ["ZIP","#e6ebf5","Submission zip","ready to upload","../../../READY_TO_SUBMIT/p2_sc_chichinadze_saba.zip"]];
+fileList.innerHTML=files.map(([i,c,t,s,h])=>`<a class="card file" href="${h}" target="_blank"><div class="ico" style="background:${c}22;color:${c}">${i}</div><div><b>${t}</b><span>${s}</span></div></a>`).join("");
+
+sizeAll();requestAnimationFrame(frame);
+if(views.includes(location.hash.slice(1)))show(location.hash.slice(1));
+</script>
+</body>
+</html>

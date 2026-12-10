@@ -1,0 +1,111 @@
+\documentclass[10pt,aspectratio=169]{beamer}
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\usepackage{amsmath,graphicx,booktabs}
+\graphicspath{{../results/}}
+\title{Oregonator (BZ reaction): RK4 vs.\ BDF2}
+\subtitle{Scientific Computing --- Project 2 (IVP)}
+\author{Saba Chichinadze}
+\date{26.11.2026}
+\begin{document}
+
+\begin{frame}{1. Real problem and model}
+\begin{itemize}
+\item Belousov--Zhabotinsky reaction: a chemical oscillator with sharp relaxation spikes
+\item Oregonator (Field--Noyes 1974; scaled form Tyson 1985), $x\!\sim$[HBrO$_2$], $y\!\sim$[Br$^-$], $z\!\sim$[Ce(IV)]:
+\[
+\varepsilon\dot x = x(1-x)+y(q-x),\quad \delta\dot y=-qy-xy+fz,\quad \dot z=x-z
+\]
+$\varepsilon=4\cdot10^{-2},\ \delta=4\cdot10^{-4},\ q=8\cdot10^{-4},\ f=1$, $u_0=(0.1,0.1,0.1)$; scaled (dimensionless) concentrations; positive octant invariant
+\item Equilibrium $u^*=(0.040,0.98,0.040)$, eigenvalues $-121,\,17.5,\,0.094$ $\Rightarrow$ unstable $\Rightarrow$ oscillation
+\item Limit cycle, period $6.209$; $\rho(J)$ up to $3006$ $\Rightarrow$ \textbf{stiff} (ratio $\sim2\cdot10^4$)
+\item No exact solution: evidence by self-convergence, Richardson, independent solver
+\end{itemize}
+\end{frame}
+
+\begin{frame}{2. Methods and criteria (fixed before experiments)}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{RK4} (explicit, order 4)\\ cheap step, high order; bounded stability region $\Rightarrow$ expected step limit $\approx 2.785/\rho(J)$\\[0.6em]
+\textbf{BDF2} (implicit LMM, order 2)\\ A-stable (Dahlquist barrier); Newton per step, analytic Jacobian, fallback to full Newton\\[0.6em]
+Both: own code, fixed step; zero-stable + consistent $\Rightarrow$ convergent
+\column{0.5\textwidth}
+\textbf{Criteria}
+\begin{enumerate}
+\item[C1] cost (RHS evals) to reach an accuracy
+\item[C2] largest usable step (predicted vs.\ observed)
+\item[C3] long-time fidelity: period, amplitude, \textbf{positivity}
+\item[C4] robustness / effort
+\end{enumerate}
+Weak: fixed step only, one parameter set, RHS count ignores linear algebra
+\end{columns}
+\end{frame}
+
+\begin{frame}{3. Verification and convergence}
+\begin{columns}[T]
+\column{0.38\textwidth}
+\small
+\begin{itemize}
+\item Manufactured solution: orders RK4 $4.28,3.76$ (then round-off), BDF2 $2.00$
+\item Real problem, step halving at $T=10$: RK4 $4.09\to4.03$, BDF2 $1.78\to1.97$
+\item Radau (rtol $10^{-12}$) vs.\ RK4: $8\cdot10^{-15}$; vs.\ BDF2: $3.6\cdot10^{-8}$ = Richardson estimate
+\end{itemize}
+\column{0.62\textwidth}
+\includegraphics[width=\linewidth]{p2_chichinadze_saba_E1_E2_convergence_cost.png}\\
+\scriptsize Read: lower-left is better; dashed = reference slopes.
+\end{columns}
+\end{frame}
+
+\begin{frame}{4. Stability: instability and its removal}
+\begin{columns}[T]
+\column{0.35\textwidth}
+\small
+\begin{itemize}
+\item Frozen Jacobian on cycle: predicted $h^*=9.27\cdot10^{-4}$
+\item Sweep: stable up to $9.73\cdot10^{-4}$, blow-up from $1.02\cdot10^{-3}$ (5\%)
+\item Blow-up at first spike, where $\rho(J)$ is max
+\item Removal: $h=0.9h^*$, or BDF2 at $10h^*$
+\end{itemize}
+\column{0.65\textwidth}
+\includegraphics[width=\linewidth]{p2_chichinadze_saba_E3_stability.png}
+\end{columns}
+\end{frame}
+
+\begin{frame}{5. Long-time behaviour and positivity}
+\includegraphics[width=\linewidth]{p2_chichinadze_saba_E4_longtime.png}\\
+\small
+\begin{itemize}
+\item Same attracting cycle; period RK4 $6.2094364$ (two steps agree to $10^{-9}$); BDF2 period error order $1.87\to1.98$, extrapolated BDF2 agrees to $10^{-6}$
+\item BDF2 $h\ge0.02$: \textbf{negative concentrations}. Hypothesis: history term $(4u_n-u_{n-1})/3<0$ after a drop $>4\times$.\\
+Test: implicit Euler stays positive at same $h$; 25/25 negative steps preceded by negative history term
+\end{itemize}
+\end{frame}
+
+\begin{frame}{6. Conclusion per criterion}
+{\small
+\begin{tabular}{p{0.2\textwidth}p{0.33\textwidth}p{0.4\textwidth}}\toprule
+Criterion & Better & Why (tested)\\ \midrule
+C1 accuracy/cost & BDF2 if tol $\gtrsim2\cdot10^{-6}$; else RK4 & RK4 cost set by stability; its error is then already $4\cdot10^{-10}$\\
+C2 step size & BDF2 ($50\times$ larger) & A-stable; its limit $h\approx0.1$ comes from Newton\\
+C3 long time & RK4; equal for BDF2 $h\le5\cdot10^{-3}$ & BDF2 phase drift, positivity loss (E5)\\
+C4 robustness & RK4 & no Jacobian/Newton; but blows up above $h^*$\\ \bottomrule
+\end{tabular}}\par\vspace{1em}
+\begin{itemize}
+\item A-stability removes the \emph{linear} step limit, not the \emph{nonlinear} (Newton) one
+\item Limits: fixed step, one parameter set, error at one time
+\end{itemize}
+\end{frame}
+
+\begin{frame}{7. AI Usage and Transparency}
+\begin{itemize}
+\item \textbf{Tool:} Claude (Anthropic) via Claude Code
+\item \textbf{AI-assisted:} model/parameter proposal, solver and experiment code, figures, report and slide drafts
+\item \textbf{Validation:} manufactured-solution orders; independent Radau check; predicted vs.\ observed stability limit;
+explanation of negativity turned into an experiment (E5); first BDF2 version failed at large $h$ $\Rightarrow$ investigated, Newton fallback added;
+period reference corrected (RK4, not extrapolated BDF2); numbers checked against the log
+\item \textbf{Risks:} wrong theorem hypotheses (useless $e^{LT}$ bound with $L\approx3000$), wrong orders claimed, code differing from text
+\end{itemize}
+\end{frame}
+
+\end{document}

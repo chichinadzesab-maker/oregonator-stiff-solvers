@@ -1,0 +1,184 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,hyperref,caption}
+\graphicspath{{../results/}}
+\captionsetup{font=small}
+\pagestyle{plain}
+\title{Project 2 (IVP): Stiffness and Relaxation Oscillations in the Oregonator Model\\
+of the Belousov--Zhabotinsky Reaction --- Explicit RK4 vs.\ A-stable BDF2}
+\author{Saba Chichinadze \\ Scientific Computing, Kutaisi International University}
+\date{26.11.2026}
+\begin{document}
+\maketitle
+
+\section{Real problem and model}
+The Belousov--Zhabotinsky (BZ) reaction is the oxidation of an organic acid (malonic acid) by bromate in acid solution,
+catalysed by cerium. In a stirred beaker the concentrations oscillate for a long time with sharp relaxation spikes
+(the colour of the solution switches periodically). The Oregonator of Field and Noyes~\cite{FN74} is the simplest realistic
+model of this chemistry; we use its three-variable scaled form~\cite{Ty85,Fi07}:
+\begin{equation}\label{eq:ore}
+\varepsilon\,\dot x = x(1-x)+y(q-x),\qquad
+\delta\,\dot y = -qy-xy+fz,\qquad
+\dot z = x-z .
+\end{equation}
+\textbf{Variables.} $x$, $y$, $z$ are the concentrations of HBrO$_2$ (autocatalytic activator), Br$^-$ (inhibitor) and Ce(IV)
+(oxidised catalyst). In the chemistry these are measured in mol\,L$^{-1}$ and time in s; in~\eqref{eq:ore} each is divided by a
+reference value built from the rate constants (M$^{-1}$s$^{-1}$) and the bromate and malonic-acid concentrations~\cite{Ty85},
+so $x,y,z,t$ and all parameters are \emph{dimensionless}. \textbf{Parameters:} $\varepsilon=4\cdot10^{-2}$, $\delta=4\cdot10^{-4}$
+(ratios of fast to slow reaction time scales), $q=8\cdot10^{-4}$ (ratio of rate constants), stoichiometric factor $f=1$;
+$u_0=(0.1,0.1,0.1)$, $t\in[0,T]$. $q$ and $f$ follow the literature on the scaled model; $\varepsilon,\delta$ are representative
+small values giving the stiff relaxation regime studied here (conclusions are for this regime).
+No closed-form solution exists.
+
+\textbf{Mathematical properties.} $F$ is polynomial, hence locally Lipschitz, so the IVP has a unique local solution
+(Picard--Lindel\"of). The positive octant is invariant: on $x=0$, $\dot x=qy/\varepsilon\ge0$; on $y=0$, $\dot y=fz/\delta\ge0$;
+on $z=0$, $\dot z=x\ge0$. Concentrations therefore stay non-negative, which is a qualitative property the numerical
+flow should keep. The unique positive steady state is $u^*=(0.0396,\,0.980,\,0.0396)$ and the linearisation there has
+eigenvalues $-121,\;17.5,\;0.094$: $u^*$ is unstable, so solutions do not settle; numerically they approach an attracting
+periodic orbit (limit cycle) of period $6.2094$. The linearisation does \emph{not} prove that the cycle exists, nor give
+its period. Along the cycle the Jacobian has real dominant eigenvalues with spectral radius up to $\rho(J)\approx3006$
+(at the spike), versus the time scale of the period ($\approx6$): the problem is \emph{stiff} (ratio $\approx2\cdot10^4$).
+
+\section{Methods and why they suit this problem}
+Both methods are written from scratch with fixed step $h$ (\texttt{code/p2\_chichinadze\_saba\_methods.py}).
+
+\textbf{M1: classical RK4} (explicit, order 4). Cheap per step (4 RHS evaluations), and its high order suits the smooth
+right-hand side. Its stability region is bounded (real-axis limit $h\lambda\approx-2.785$), so on this stiff problem we
+\emph{expect} a step limit $h\lesssim2.785/3006\approx9\cdot10^{-4}$ that has nothing to do with accuracy.
+
+\textbf{M2: BDF2} (implicit linear multistep, order 2):
+$u_{n+1}-\tfrac43u_n+\tfrac13u_{n-1}=\tfrac23hF(t_{n+1},u_{n+1})$, started by one trapezoidal step (order 2, so the global order
+is kept). It is A-stable (order 2 is the maximum for A-stable LMMs, Dahlquist's second barrier), so no linear step limit is
+expected. The price is a nonlinear $3\times3$ system per step: simplified Newton (analytic Jacobian frozen at the predictor
+$2u_n-u_{n-1}$, tolerance $10^{-10}$), with a fallback to full Newton restarted from $u_n$ if it fails.
+
+\textbf{Theory and hypotheses on this problem.} The computed solution stays in a bounded positive set
+($x\in[8\cdot10^{-4},0.86]$, $y\le121$, $z\le0.32$), on which $F$ is Lipschitz. Hence RK4 (consistent one-step method) and
+BDF2 (consistent; roots of $\rho(\zeta)=\zeta^2-\tfrac43\zeta+\tfrac13$ are $1,\tfrac13$, so zero-stable; Dahlquist equivalence
+theorem) converge with orders 4 and 2. But $L\approx3000$ makes the classical bound $\|e\|\le Ch^pe^{LT}$ useless; the
+stability \emph{region} decides the usable step~\cite{HW}. Solvability of the BDF2 equations by Newton is only local.
+
+\section{Criteria of comparison (fixed before the experiments)}
+\begin{enumerate}
+\item[C1] \textbf{Cost to reach a given accuracy:} cost = RHS evaluations (+3 per Jacobian); error estimated by step halving and
+Richardson at $T=10$ in the scaled max-norm $\max_i|u_i-v_i|/s_i$, $s=(1,121,0.32)$ (the maxima of $x,y,z$ on the cycle).
+\item[C2] \textbf{Largest usable step:} predicted by linear stability analysis and observed (bounded solution).
+\item[C3] \textbf{Qualitative long-time fidelity} over 32 periods ($T=200$): period, amplitude, positivity.
+\item[C4] \textbf{Robustness and implementation effort:} failures, need for Jacobian and Newton.
+\end{enumerate}
+\emph{Weak points:} RHS counts ignore the (cheap, $3\times3$) linear algebra and Python overhead (wall time is logged as a check);
+only fixed-step versions are compared (production codes adapt $h$); one parameter set; error measured at one time.
+
+\section{Verification of the code (manufactured solution, E0)}
+A forcing $s(t)=u_e'-F(u_e)$ is added to~\eqref{eq:ore} so that $u_e=(0.3+0.1\sin t,\,1+0.5\cos t,\,0.2+0.1\sin2t)$ is exact,
+with the same stiffness. Observed orders: RK4 $4.28,\,3.76$, then round-off floor $\approx10^{-13}$; BDF2 $2.02,2.00,2.00,2.00,2.00$
+(\texttt{results/p2\_chichinadze\_saba\_E0\_verification.png}). This checks the code only; it is not the reference of the study.
+
+\section{Convergence without an exact solution (E1) and error vs.\ cost (E2)}
+We compare $u_h,u_{h/2},u_{h/4}$ at $T=10$ (contains the first relaxation spike, $t\approx5$): observed order
+$p=\log_2(\|u_h-u_{h/2}\|/\|u_{h/2}-u_{h/4}\|)$, Richardson error estimate of $u_{h/2}$: $\|u_h-u_{h/2}\|/(2^p-1)$.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lccc|lccc}\toprule
+RK4 $h$ & obs.\ $p$ & est.\ error & cost & BDF2 $h$ & obs.\ $p$ & est.\ error & cost\\\midrule
+$4\cdot10^{-4}$ & -- & $2.7\cdot10^{-11}$ & $1.0\cdot10^5$ & $2.5\cdot10^{-3}$ & 1.78 & $7.1\cdot10^{-6}$ & $2.1\cdot10^4$\\
+$2\cdot10^{-4}$ & 4.09 & $1.6\cdot10^{-12}$ & $2.0\cdot10^5$ & $1.25\cdot10^{-3}$ & 1.84 & $2.0\cdot10^{-6}$ & $4.1\cdot10^4$\\
+$1\cdot10^{-4}$ & 4.04 & $9.7\cdot10^{-14}$ & $4.0\cdot10^5$ & $6.25\cdot10^{-4}$ & 1.90 & $5.3\cdot10^{-7}$ & $8.1\cdot10^4$\\
+$5\cdot10^{-5}$ & 4.03 & $6.0\cdot10^{-15}$ & $8.0\cdot10^5$ & $1.56\cdot10^{-4}$ & 1.97 & $3.6\cdot10^{-8}$ & $3.2\cdot10^5$\\\bottomrule
+\end{tabular}
+\caption{Self-convergence at $T=10$ (full table: \texttt{results/p2\_chichinadze\_saba\_E1\_E2\_table.csv}).}\label{tab:conv}
+\end{table}
+
+RK4 shows order 4; BDF2 approaches 2 from below (pre-asymptotic for large $h$, where few steps resolve the spike).
+\textbf{Independent check:} SciPy Radau IIA (implicit, order 5, adaptive, rtol $10^{-12}$) differs from the finest RK4 result by
+$8\cdot10^{-15}$ and from the finest BDF2 result by $3.6\cdot10^{-8}$, equal to the BDF2 Richardson estimate. Radau is a check,
+not a ``true'' solution.
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.75\linewidth]{p2_chichinadze_saba_E1_E2_convergence_cost.png}
+\caption{Left: estimated error at $T=10$ vs.\ step $h$ (dimensionless time); dashed lines: reference slopes 4 and 2.
+Right: estimated error vs.\ cost. \emph{How to read:} lower is more accurate, further left is cheaper; the RK4 curves
+start only at $h\le8\cdot10^{-4}$ because larger steps are unstable (Sec.~\ref{sec:stab}).}\label{fig:conv}
+\end{figure}
+
+\section{Stability (E3)}\label{sec:stab}
+Freezing the Jacobian at 4000 states on the cycle and requiring $|R(h\lambda)|\le1$ for all eigenvalues ($R$ = RK4 stability
+polynomial) gives the \textbf{predicted} limit $h^*=9.27\cdot10^{-4}$. A sweep of 17 steps in $[0.6h^*,1.4h^*]$ on $[0,40]$
+gives the \textbf{observed} limit: stable up to $9.73\cdot10^{-4}$, blow-up from $1.02\cdot10^{-3}$ (agreement within 5\%).
+The blow-up starts at the first spike ($t\approx5.7$), where $\rho(J)$ is largest
+(\texttt{results/p2\_chichinadze\_saba\_E3\_stiffness\_along\_cycle.png}). \emph{Removal:} reducing $h$ to $0.9h^*$, or BDF2 with
+$h=10h^*$, gives the oscillation (Fig.~\ref{fig:stab}). The frozen-coefficient argument is a heuristic for a nonlinear problem;
+here it predicts the limit slightly conservatively.
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.78\linewidth]{p2_chichinadze_saba_E3_stability.png}
+\caption{Left: RK4 stability region (shaded) and BDF2 boundary (BDF2 is stable outside the red curve), with $h\lambda$ for the
+Jacobian eigenvalues on the cycle. \emph{How to read:} at $h=h^*$ (black) all points are inside the RK4 region; at $1.2h^*$ (orange)
+some leave it. Right: $|z|$ vs.\ dimensionless time (log scale): RK4 above the limit blows up at the first spike; a smaller step or BDF2 removes the instability.}\label{fig:stab}
+\end{figure}
+
+\section{Long-time behaviour (E4) and positivity (E5)}\label{sec:long}
+Over $T=200$ (32 periods) both methods approach the same attracting limit cycle and never the unstable $u^*$.
+Period (mean over cycles after $t=50$, from interpolated crossings): RK4 gives $6.2094364$ at both $h=8.3\cdot10^{-4}$ and
+$4.2\cdot10^{-4}$ (difference $9\cdot10^{-10}$), used as reference. The BDF2 period error is $6.0\cdot10^{-2}$, $1.1\cdot10^{-2}$,
+$3.0\cdot10^{-3}$, $8.0\cdot10^{-4}$, $2.1\cdot10^{-4}$, $5.2\cdot10^{-5}$ for $h=0.05\dots1.25\cdot10^{-3}$, observed order
+$1.87\to1.98$; Richardson-extrapolated BDF2 agrees with RK4 to $1.1\cdot10^{-6}$ (Fig.~\ref{fig:long}).
+The shorter BDF2 period accumulates into a phase drift (at $h=0.05$, about 2 time units, $\approx\tfrac13$ period, ahead at $t=200$),
+while the amplitude is almost unaffected ($0.3132$ vs.\ $0.3146$).
+
+\textbf{Positivity.} RK4 (stable steps) and BDF2 with $h\le0.01$ keep all concentrations positive; BDF2 with $h=0.02$ and $0.05$
+produces \emph{negative} $x$ (down to $-4.5\cdot10^{-4}$), violating the invariance of the positive octant.
+\emph{Hypothesis:} the BDF2 history term $c=(4u_n-u_{n-1})/3$ is negative when a concentration falls by more than a factor 4 in
+one step (across the spike), and the implicit step does not restore positivity. \emph{Test (E5):} (i) implicit Euler, whose history
+term is $u_n\ge0$, stays positive at the same $h=0.02$ ($\min x=8.1\cdot10^{-4}$); (ii) in the BDF2 run all 25 steps with a negative value
+are preceded by a negative history term (25/25; $h=0.05$: 23/23). The hypothesis is supported.
+\textbf{Newton failures:} for $h\ge0.02$ simplified Newton fails near the spikes (53 fallbacks at $h=0.02$); at $h=0.1$ even full Newton
+fails ($t=4.2$). Implicit Euler also fails at $h=0.05$, so this is a limit of solving the nonlinear implicit equation across the spike,
+not of BDF2 stability: A-stability removes the linear step limit, not the nonlinear one.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{p2_chichinadze_saba_E4_longtime.png}
+\caption{Left: limit cycle in the $(x,z)$ plane for $t\in[150,200]$ ($|x|$ on log scale; BDF2 $h=0.05$ dips through 0).
+Middle: $z$ vs.\ time near $t=200$, showing the phase drift. Right: BDF2 period error vs.\ $h$ (log--log, reference slope 2).
+\emph{How to read:} curves on top of each other mean the same cycle; horizontal shift means a phase error.}\label{fig:long}
+\end{figure}
+
+\section{Conclusion per criterion}
+\begin{itemize}
+\item[C1] \textbf{Tolerance $\gtrsim2\cdot10^{-6}$: BDF2 better; tighter: RK4 much better.} RK4 needs at least $\approx4.1\cdot10^4$ evaluations on
+$[0,10]$ (stability), but at that cost its error is already $\approx4\cdot10^{-10}$; BDF2 needs $4\cdot10^4$ evaluations for $2\cdot10^{-6}$.
+\emph{Why (tested in E1+E3):} the RK4 cost is set by stability, not by accuracy.
+\item[C2] \textbf{BDF2 better.} RK4: $h\le9.7\cdot10^{-4}$ (predicted $9.3\cdot10^{-4}$). BDF2: no linear limit, runs at $h=0.05$ ($50\times$ larger);
+its limit ($h\approx0.1$) comes from the Newton solve.
+\item[C3] \textbf{RK4 better at its usable steps; indistinguishable from BDF2 for $h\le5\cdot10^{-3}$} (period error $<10^{-3}$, positive).
+Large-step BDF2 has $O(h^2)$ period error, phase drift and loses positivity (explained and tested, E5).
+\item[C4] \textbf{RK4 better}: no Jacobian, no Newton; but it fails catastrophically above $h^*$. BDF2 needs a Jacobian and a Newton fallback.
+\end{itemize}
+\textbf{Limits of the study:} fixed-step methods only (adaptive step control would change C1); one parameter set; error at one time;
+the Newton results depend on our predictor and tolerance.
+
+\section{AI Usage and Transparency}
+\textbf{Tool:} Claude (Anthropic), used through Claude Code.
+\textbf{AI-assisted tasks:} proposal of the model and parameter set; generation of the solver code (RK4, BDF2 with Newton and fallback),
+of the experiment script and figures; drafting of this report and the slides.
+\textbf{Review and validation:} each solver was checked on a manufactured solution with known order; results were cross-checked against an
+independent library solver (SciPy Radau); the RK4 stability limit was predicted analytically and checked by a step sweep; the explanation
+of negativity was turned into a test (E5) instead of being accepted; the first BDF2 version failed at large steps, which was investigated
+and led to the Newton fallback; an error in the first version of the period comparison (reference taken from the less accurate method)
+was found and corrected; the numbers in the text were checked against \texttt{results/p2\_chichinadze\_saba\_log.txt}.
+\textbf{Limitations and risks identified:} AI can state wrong theorem hypotheses (e.g.\ a convergence bound that is useless for $L\approx3000$),
+wrong orders (BDF2 reaches order 2 only asymptotically; RK4 hits round-off), wrong claims about the source (the physical rate-constant
+values could not be verified, so they are not stated), or code that differs from the text (the BDF2 start-up step, the error norm and
+the cost count were checked against the code).
+
+\begin{thebibliography}{9}
+\bibitem{FN74} R.~J.~Field, R.~M.~Noyes, Oscillations in chemical systems IV: Limit cycle behavior in a model of a real chemical reaction, \emph{J.\ Chem.\ Phys.}\ 60 (1974) 1877--1884.
+\bibitem{Ty85} J.~J.~Tyson, A quantitative account of oscillations, bistability, and travelling waves in the Belousov--Zhabotinskii reaction, in: R.~J.~Field, M.~Burger (eds.), \emph{Oscillations and Traveling Waves in Chemical Systems}, Wiley, 1985.
+\bibitem{Fi07} R.~J.~Field, Oregonator, \emph{Scholarpedia} 2(5) (2007) 1386, doi:10.4249/scholarpedia.1386.
+\bibitem{HW} E.~Hairer, G.~Wanner, \emph{Solving Ordinary Differential Equations II: Stiff and Differential-Algebraic Problems}, Springer, 1996.
+\end{thebibliography}
+
+\vspace{1em}
+\noindent\textbf{Declaration.} I declare that I have read and understand all the material I have submitted, including any supplementary documents.\\[0.3em]
+Saba Chichinadze, 26.11.2026
+\end{document}
